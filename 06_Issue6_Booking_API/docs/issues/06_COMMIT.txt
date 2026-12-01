@@ -1,0 +1,5 @@
+feat(booking): sprawdzac dostepnosc i atomowo rezerwowac termin
+
+Dodano dostępność zgodną z grafikiem, strefą Europe/Warsaw, długością masażu i istniejącymi wizytami. Zapis obejmuje wszystkie 30-minutowe części seansu w jednej transakcji. Złożony klucz slotów blokuje również częściowe nakładanie sesji różnej długości i wyścig równoczesnych żądań. Błąd konfliktu zwraca 409. Listę i anulowanie wizyt dodaje #8.
+
+Refs #6
