@@ -49,13 +49,20 @@
   let authPromise;
   async function ensureAuth() {
     if (state.user) return state.user;
-    if (state.token) {
-      try { state.user = await api('/me'); updateSession(); return state.user; }
-      catch (error) { if (error.status !== 401) throw error; saveToken(''); }
-    }
-    if (!state.config?.demo_available) throw new Error('Na tym etapie działa lokalny podgląd; integracja Telegram dojdzie w zadaniu #9.');
-    const result = await api('/auth/demo', {method:'POST', body:'{}'});
-    saveToken(result.access_token); state.user = result.user; updateSession(); return state.user;
+    if (authPromise) return authPromise;
+    authPromise = (async () => {
+      if (state.token) {
+        try { state.user = await api('/me'); updateSession(); return state.user; }
+        catch (error) { if (error.status !== 401) throw error; saveToken(''); }
+      }
+      const tg = window.Telegram?.WebApp;
+      let result;
+      if (tg?.initData) result = await api('/auth/telegram', {method: 'POST', body: JSON.stringify({init_data: tg.initData})});
+      else if (state.config?.demo_available) result = await api('/auth/demo', {method: 'POST', body: '{}'});
+      else throw new Error('Otwórz aplikację przez @MassageServicesSystem_bot w Telegramie, aby zarezerwować wizytę.');
+      saveToken(result.access_token); state.user = result.user; updateSession(); return state.user;
+    })();
+    try { return await authPromise; } finally { authPromise = null; }
   }
   function updateSession() {
     const label = $('#session-label');
@@ -185,16 +192,37 @@
     } finally { state.submitting = false; $('#booking-next').disabled = !b.time; }
   }
   async function updateVisitCount() {
-    return;
+    if (!state.user) return;
+    state.visits = await api('/bookings');
+    const count = state.visits.filter(b => !b.past && b.status === 'confirmed').length;
+    $('#visit-count').hidden = !count; $('#visit-count').textContent = count;
   }
   function renderVisits() {
-    return;
+    const upcoming = state.visits.filter(v => !v.past && v.status === 'confirmed').sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
+    const history = state.visits.filter(v => v.past || v.status === 'cancelled');
+    const visitCard = v => {
+      const date = new Date(`${v.date}T12:00:00Z`);
+      const month = new Intl.DateTimeFormat('pl-PL',{month:'short',timeZone:'Europe/Warsaw'}).format(date);
+      return `<article class="visit-card"><div class="visit-date"><strong>${date.getUTCDate()}</strong><span>${esc(month)} ${date.getUTCFullYear()}</span></div><div><h3>${esc(v.service)}</h3><p>${esc(v.therapist)} · ${v.time}–${v.end_time} · ${v.duration} min · ${v.price} zł</p><p>Nr ${esc(v.id)}</p></div><span class="visit-status ${v.status === 'cancelled' ? 'cancelled' : ''}">${v.status === 'cancelled' ? 'Anulowana' : v.past ? 'Zakończona' : v.started ? 'W trakcie' : 'Potwierdzona'}</span>${!v.started && v.status === 'confirmed' ? `<button class="btn btn-outline" data-cancel="${esc(v.id)}">Anuluj</button>` : ''}</article>`;
+    };
+    $('#visits-content').innerHTML = `${state.user?.demo ? '<p class="visits-demo-note">Podgląd lokalny. To Twoje rezerwacje testowe na tym urządzeniu.</p>' : ''}${upcoming.length ? '<h2 class="visits-group-title">Nadchodzące wizyty</h2>' + upcoming.map(visitCard).join('') : `<div class="empty-state">${icon('calendar')}<h2>Tu zaczyna się Twój spokój.</h2><p>Nie masz jeszcze nadchodzących wizyt. Znajdź swój rytuał.</p><button class="btn btn-gold" data-action="browse">Odkryj masaże</button></div>`}${history.length ? '<h2 class="visits-group-title">Historia i anulowane wizyty</h2>' + history.map(visitCard).join('') : ''}`;
   }
   async function showVisits() {
-    toast('Sekcja Moje wizyty zostanie dodana w zadaniu #8.');
+    $('#home-view').hidden = true; $('#visits-view').hidden = false;
+    $$('[data-nav]').forEach(el => el.classList.toggle('active', el.dataset.nav === 'visits'));
+    window.scrollTo({top:0, behavior:'smooth'});
+    $('#visits-content').innerHTML = '<div class="loading-state"><span class="spinner"></span>Wczytujemy Twoje wizyty…</div>';
+    try { await ensureAuth(); await updateVisitCount(); renderVisits(); }
+    catch (error) { $('#visits-content').innerHTML = `<div class="empty-state">${icon('calendar')}<p>${esc(error.message)}</p><a class="btn btn-gold" href="https://t.me/MassageServicesSystem_bot" target="_blank" rel="noopener noreferrer">Otwórz w Telegramie</a><button class="text-link" data-retry-visits>Spróbuj ponownie</button></div>`; }
   }
   async function cancelVisit() {
-    return;
+    if (!state.cancelledId || state.submitting) return;
+    state.submitting = true; $('#confirm-cancel').disabled = true; $('#confirm-cancel').textContent = 'Anulujemy…'; $('#cancel-error').hidden = true;
+    try {
+      await api(`/bookings/${encodeURIComponent(state.cancelledId)}/cancel`, {method:'POST', body:'{}'});
+      $('#cancel-dialog').close(); toast('Wizyta została anulowana.'); await showVisits();
+    } catch (error) { inlineError('#cancel-error', error); }
+    finally { state.submitting = false; $('#confirm-cancel').disabled = false; $('#confirm-cancel').textContent = 'Anuluj wizytę'; }
   }
   document.addEventListener('click', async event => {
     const target = event.target.closest('button, a, [data-zone]');
@@ -236,11 +264,12 @@
   $('#confirm-cancel').addEventListener('keydown', event => { if (event.key === 'Enter' && state.submitting) event.preventDefault(); });
   async function boot() {
     icons();
+    try { const tg = window.Telegram?.WebApp; if (tg?.initData) { tg.ready(); tg.expand(); tg.setHeaderColor('#0c0d0b'); tg.setBackgroundColor('#0c0d0b'); } } catch {}
     try {
       const [config, zones, therapists] = await Promise.all([api('/config'), api('/zones'), api('/therapists')]);
       state.config = config; state.zones = zones; state.therapists = therapists; renderZoneList();
       await loadCatalog();
-      if (state.token) { ensureAuth().then(updateVisitCount).catch(error => toast(error.message)); }
+      if (state.token || window.Telegram?.WebApp?.initData) { ensureAuth().then(updateVisitCount).catch(error => toast(error.message)); }
     } catch (error) {
       inlineError('#catalog-error', error); $('#service-grid').innerHTML = '<div class="empty-state"><p>Nie udało się połączyć z aplikacją.</p><button class="btn btn-outline" data-retry-boot>Odśwież połączenie</button></div>';
     }

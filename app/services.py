@@ -79,20 +79,85 @@ class Salon:
             return [{k: getattr(t, k) for k in ('id', 'name', 'specialty', 'initials')} for t in db.scalars(select(Therapist).order_by(Therapist.id))]
 
     def parse_date(self, value):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        try:
+            date = dt.date.fromisoformat(value)
+        except (TypeError, ValueError):
+            raise ApiError(422, 'invalid_date', 'Podaj prawidłową datę.')
+        if not now_local().date() <= date <= now_local().date() + dt.timedelta(days=60):
+            raise ApiError(422, 'invalid_date', 'Wybierz datę w ciągu najbliższych 60 dni.')
+        return date
 
     def _slots(self, db, service, therapist_id, date):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        if not db.get(Therapist, therapist_id):
+            raise ApiError(404, 'therapist_not_found', 'Nie znaleziono masażysty.')
+        work = db.scalar(select(WorkSchedule).where(WorkSchedule.therapist_id == therapist_id, WorkSchedule.weekday == date.weekday()))
+        if not work:
+            return []
+        taken = set(db.scalars(select(OccupiedSlot.minute).where(OccupiedSlot.therapist_id == therapist_id, OccupiedSlot.date == date.isoformat())))
+        now = now_local()
+        return [minute for minute in range(work.start_minute, work.end_minute - service.duration + 1, 30)
+            if dt.datetime.combine(date, dt.time(minute // 60, minute % 60), WARSAW) > now + dt.timedelta(minutes=30)
+            and all(part not in taken for part in range(minute, minute + service.duration, 30))]
 
     def availability(self, service_id, therapist_id, date):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        day = self.parse_date(date)
+        with self.Session() as db:
+            service = db.get(Service, service_id)
+            if not service:
+                raise ApiError(404, 'service_not_found', 'Nie znaleziono masażu.')
+            return {'date': date, 'timezone': 'Europe/Warsaw', 'slots': [time_label(m) for m in self._slots(db, service, therapist_id, day)]}
 
     def book(self, user_id, service_id, therapist_id, date, time, note=''):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        day = self.parse_date(date)
+        try:
+            parsed_time = dt.time.fromisoformat(time)
+            minute = parsed_time.hour * 60 + parsed_time.minute
+            if time != time_label(minute) or minute % 30:
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise ApiError(422, 'invalid_time', 'Wybierz pełny termin z listy.')
+        if not isinstance(note, str) or len(note) > 500:
+            raise ApiError(422, 'invalid_note', 'Notatka może mieć maksymalnie 500 znaków.')
+        try:
+            with self.Session.begin() as db:
+                user, service = db.get(User, user_id), db.get(Service, service_id)
+                if not user:
+                    raise ApiError(401, 'unauthorized', 'Zaloguj się ponownie.')
+                if not service:
+                    raise ApiError(404, 'service_not_found', 'Nie znaleziono masażu.')
+                if minute not in self._slots(db, service, therapist_id, day):
+                    raise ApiError(409, 'slot_unavailable', 'Ten termin jest już niedostępny. Wybierz inną godzinę.')
+                booking = Booking(id=uuid.uuid4().hex[:12].upper(), user_id=user_id, service_id=service_id, therapist_id=therapist_id,
+                    date=date, start_minute=minute, duration=service.duration, price=service.price, status='confirmed', note=note,
+                    created_at=dt.datetime.now(dt.timezone.utc).isoformat())
+                db.add(booking)
+                db.flush()
+                for part in range(minute, minute + service.duration, 30):
+                    db.add(OccupiedSlot(therapist_id=therapist_id, date=date, minute=part, booking_id=booking.id))
+                result = booking_dict(booking)
+                if not user.telegram_id.startswith('demo:'):
+                    db.add(Outbox(telegram_id=user.telegram_id, message=f'🪷 Twoja wizyta jest potwierdzona\n\n{service.name}\n{date}, {time} (Warszawa)\n{booking.therapist.name}\n{service.duration} min · {service.price} zł\nNumer: {booking.id}\n\nSzczegóły i anulowanie w sekcji Moje wizyty.'))
+                return result
+        except IntegrityError:
+            raise ApiError(409, 'slot_unavailable', 'Ktoś właśnie zarezerwował ten termin. Wybierz inną godzinę.')
 
     def visits(self, user_id):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        with self.Session() as db:
+            return [booking_dict(b) for b in db.scalars(select(Booking).where(Booking.user_id == user_id).order_by(Booking.date.desc(), Booking.start_minute.desc()))]
 
     def cancel(self, user_id, booking_id):
-        raise ApiError(501, 'not_implemented', 'Ta funkcja zostanie dodana w kolejnym zadaniu.')
+        with self.Session.begin() as db:
+            b = db.scalar(select(Booking).where(Booking.id == booking_id, Booking.user_id == user_id))
+            if not b:
+                raise ApiError(404, 'booking_not_found', 'Nie znaleziono tej wizyty.')
+            details = booking_dict(b)
+            if details['started'] and b.status != 'cancelled':
+                raise ApiError(409, 'booking_started', 'Nie można anulować rozpoczętej wizyty.')
+            if b.status != 'cancelled':
+                b.status = 'cancelled'
+                db.execute(delete(OccupiedSlot).where(OccupiedSlot.booking_id == b.id))
+                user = db.get(User, user_id)
+                if not user.telegram_id.startswith('demo:'):
+                    db.add(Outbox(telegram_id=user.telegram_id, message=f'Anulowano wizytę {b.id}\n{b.service.name}\n{b.date}, {time_label(b.start_minute)}'))
+            return booking_dict(b)
 

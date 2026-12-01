@@ -15,6 +15,9 @@ from .security import ApiError
 application = Application()
 app = FastAPI(title='Massage Services System', version='1.0.0', description='Telegram Mini App • Black & Gold • Zespół 3',
     responses={400: {'model': ErrorResponse}, 401: {'model': ErrorResponse}, 403: {'model': ErrorResponse}, 404: {'model': ErrorResponse}, 409: {'model': ErrorResponse}, 422: {'model': ErrorResponse}})
+origins = [value.strip() for value in settings.cors_origins.split(',') if value.strip()]
+if origins:
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
 
 @app.middleware('http')

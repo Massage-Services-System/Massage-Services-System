@@ -1,5 +1,0 @@
-feat(visits): dodac moje wizyty i potwierdzane anulowanie
-
-Dodano listę wizyt właściciela, podział na nadchodzące oraz historyczne/anulowane i modal potwierdzenia anulowania. Backend sprawdza użytkownika z podpisanej sesji, odmawia operacji na cudzej wizycie i atomowo zwalnia termin. Błędy API są prezentowane w interfejsie; ponowne anulowanie jest idempotentne.
-
-Refs #8
