@@ -16,7 +16,7 @@ def test_health_catalog_and_static(client):
     assert client.get('/assets/lotus.png').status_code == 200
     assert client.get('/privacy').status_code == 200
     assert json_body(client.get('/api/v1/health'))['status'] == 'ok'
-    assert len(json_body(client.get('/api/v1/zones'))) == 6
+    assert len(json_body(client.get('/api/v1/zones'))) == 24
     assert len(json_body(client.get('/api/v1/massages'))) == 6
     assert client.get('/api/v1/massages?zone=').status_code == 422
     assert client.get('/api/v1/massages?zone=unknown').status_code == 422

@@ -1,0 +1,33 @@
+{
+  "issue": 6,
+  "owner": "Ihor Kozmuk; integracja Bohdan Oleksiv",
+  "apply_after_issue": 5,
+  "semantic_dependencies": [
+    2,
+    3,
+    4
+  ],
+  "files": [
+    {
+      "path": "app/services.py",
+      "action": "replace",
+      "previous_sha256": "f526ad7f5384e8a07975114a162e4e57b0bb40954030748b0eee45b8b06d843c",
+      "sha256": "3479b79d49f5b260330a690b4c84740c351c24ee528ed049c1ec8212991ddf70",
+      "bytes": 7851
+    },
+    {
+      "path": "docs/issues/06_COMMIT.txt",
+      "action": "add",
+      "previous_sha256": null,
+      "sha256": "6e8ff35438099b3dd826b17fe76d1d2dcba445cd5ff604048c4d72505760e66f",
+      "bytes": 453
+    },
+    {
+      "path": "docs/issues/06_INSTRUKCJA.md",
+      "action": "add",
+      "previous_sha256": null,
+      "sha256": "74a772192aef60e72d49e77920b33855816826f7bb43563b15ac7cc6ae60f31c",
+      "bytes": 2621
+    }
+  ]
+}

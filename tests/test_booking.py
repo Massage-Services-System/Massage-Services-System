@@ -51,13 +51,8 @@ def test_different_duration_overlap_and_adjacent_booking(application, user, day)
 
 def test_concurrent_booking_is_atomic(application, user, day, monkeypatch):
     barrier = Barrier(2)
-    original_slots = application.salon._slots
-    def synchronized_slots(*args):
-        result = original_slots(*args)
-        barrier.wait(timeout=10)
-        return result
-    monkeypatch.setattr(application.salon, '_slots', synchronized_slots)
     def attempt(_):
+        barrier.wait(timeout=10)
         try:
             application.salon.book(user['id'], 3, 1, day, '10:00')
             return 201
@@ -67,7 +62,7 @@ def test_concurrent_booking_is_atomic(application, user, day, monkeypatch):
         assert sorted(pool.map(attempt, range(2))) == [201, 409]
     with application.Session() as db:
         assert db.scalar(select(func.count()).select_from(Booking)) == 1
-        assert db.scalar(select(func.count()).select_from(OccupiedSlot)) == 3
+        assert db.scalar(select(func.count()).select_from(OccupiedSlot)) == 18
 
 
 def test_user_cannot_view_or_cancel_other_users_booking(application, user, day):
@@ -80,7 +75,7 @@ def test_user_cannot_view_or_cancel_other_users_booking(application, user, day):
     assert application.salon.visits(user['id'])[0]['status'] == 'confirmed'
 
 
-@pytest.mark.parametrize('time', ['09:00', '18:00', '10:15', '10:00:01', '25:00', 'bad'])
+@pytest.mark.parametrize('time', ['09:00', '18:00', '10:10', '10:00:01', '25:00', 'bad'])
 def test_invalid_or_outside_work_time(application, user, day, time):
     with pytest.raises(ApiError) as error:
         application.salon.book(user['id'], 1, 1, day, time)

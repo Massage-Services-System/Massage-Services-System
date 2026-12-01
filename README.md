@@ -1,11 +1,16 @@
 # Massage Services System
 
+Instrukcja po aktualizacji: [Запуск і адмінка (UA)](docs/URUCHOMIENIE_UA.md).
+
+24 strefy, trzy pozycje, indywidualny czas sesji, presety i panel przez Telegram, profile/zdjecia masazystow, osobne grafiki, dni wolne oraz kontakt z klientem przez bota. Projekt zachowuje istniejace Black & Gold.
+
+
 Telegram Mini App do rezerwacji masazy z polskim interfejsem w kolorach czerni i zlota.
 
 ## Funkcje
 
 - Katalog masazy z cenami, czasem trwania i filtrowaniem wedlug stref ciala.
-- Interaktywna mapa ciala SVG z widokiem przodu i tylu.
+- Interaktywna mapa ciala SVG z widokiem przodu, tylu i podniesiona prawa reka.
 - Wybor masazysty, daty i wolnej godziny oraz potwierdzenie rezerwacji.
 - Historia wizyt i anulowanie rezerwacji przez jej wlasciciela.
 - Logowanie Telegram, podpisane sesje i lokalny tryb demonstracyjny.
@@ -32,6 +37,8 @@ Copy-Item .env.example .env
 
 Baza `data/massage.db` jest tworzona automatycznie. Lokalna konfiguracja, baza i srodowisko `.venv` nie sa przechowywane w Git.
 
+Pierwszy wlasciciel: uruchom `REGISTER_OWNER.cmd` na serwerze, wybierz login i haslo (minimum 12 znakow), a nastepnie zaloguj sie na `/admin`. Telegram nie jest potrzebny do logowania wlasciciela. Inni administratorzy prosza o dostep przez bota; wlasciciel zatwierdza ich w zakladce Dostep. Zmiana loginu lub hasla: `REGISTER_OWNER.cmd --reset`. Haslo jest przechowywane tylko jako solony PBKDF2-SHA256; publiczna rejestracja wlasciciela nie istnieje. Rejestracja wymaga interaktywnej konsoli z ukrytym haslem; nie przyjmuje danych z potoku ani argumentow hasla. Reset uniewaznia dotychczasowe sesje wlasciciela. Telegram /owner nie tworzy ani nie przypisuje wlasciciela. SETUP_OWNER.cmd pozostaje zgodnym skrotem do tego samego narzedzia.
+
 ## Konfiguracja
 
 | Zmienna | Znaczenie |
@@ -53,7 +60,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ## Telegram i wdrozenie
 
-Bot: <https://t.me/MassageServicesSystem_bot>. Obslugiwane komendy: `/start`, `/moje_wizyty`, `/pomoc`.
+Bot: <https://t.me/MassageServicesSystem_bot>. Obslugiwane komendy: `/start`, `/moje_wizyty`, `/kontakt`, `/admin`, `/id`, `/pomoc`.
 
 Dla wdrozenia ustaw `APP_ENV=production`, `ALLOW_DEMO=false`, token bota, losowy sekret oraz `PUBLIC_APP_URL` z HTTPS. API i jeden proces `python -m app.bot` musza korzystac z tej samej trwalej bazy. W BotFather ustaw adres Mini App na `PUBLIC_APP_URL`. Dostep do Telegram mozna sprawdzic przez `python -m app.bot --check`.
 

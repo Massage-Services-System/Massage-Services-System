@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0c0d0b"><meta name="robots" content="noindex,nofollow">
+  <title>Panel salonu — Massage Services System</title>
+  <link rel="icon" href="/assets/lotus-icon.c1ae2b782afe.webp" type="image/webp">
+  <script id="telegram-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script><script src="/assets/runtime-config.js" defer></script><script src="/assets/admin.7741fc3ad5fe.js" defer></script>
+  
+  
+  
+  
+  <link rel="stylesheet" href="/assets/admin.1b9aec073caf.css">
+</head>
+<body class="admin-page">
+  <a class="skip-link" href="#admin-main">Przejdź do treści</a>
+  <header class="site-header"><a class="brand" href="/" aria-label="MASSAGE SERVICES SYSTEM — strona główna"><img src="/assets/lotus-icon.c1ae2b782afe.webp" alt="" width="48" height="48"><span>MASSAGE<small>SERVICES SYSTEM</small></span></a><a href="/" class="text-link">Wróć do strony</a></header>
+  <main id="admin-main" class="admin-shell">
+    <div class="section-heading"><div><p class="eyebrow">TWOJA PRZESTRZEŃ PRACY</p><h1>Panel <em>salonu.</em></h1></div><button id="admin-logout" class="btn btn-outline" hidden>Wyloguj</button></div>
+    <p id="admin-status" class="admin-status" role="status">Sprawdzamy dostęp…</p><p id="admin-error" class="inline-error" role="alert" hidden></p>
+    <section id="admin-login" class="admin-panel admin-login-panel" hidden>
+      <h2>Zaloguj się do <em>salonu.</em></h2>
+      <p>Właściciel loguje się loginem i hasłem.</p>
+      <form id="owner-login-form" class="admin-form">
+        <label for="owner-login">Login</label>
+        <input id="owner-login" name="login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+        <label for="owner-password">Hasło</label>
+        <input id="owner-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button id="owner-login-submit" class="btn btn-gold" type="submit">Zaloguj się</button>
+      </form>
+      <div class="admin-staff-login">
+        <h3>Dostęp dla zespołu</h3>
+        <p>Otwórz panel przez bota Telegram i poproś o dostęp. Właściciel zatwierdzi Twoje konto w zakładce Dostęp.</p>
+        <div class="admin-actions"><a class="btn btn-outline" href="https://t.me/MassageServicesSystem_bot?start=admin" target="_blank" rel="noopener noreferrer">Wejdź przez Telegram</a><button id="admin-request" class="btn btn-outline" hidden>Poproś o dostęp</button><button id="admin-retry" class="text-link">   Sprawdź ponownie</button></div>
+      </div>
+    </section>
+    <div id="admin-workspace" hidden>
+      <nav class="admin-tabs" aria-label="Sekcje panelu"><button data-tab="bookings" class="active" aria-pressed="true">Wizyty</button><button data-tab="zones" aria-pressed="false">Strefy</button><button data-tab="presets" aria-pressed="false">Presety</button><button data-tab="team" aria-pressed="false">Zespół i grafik</button><button data-tab="policy" aria-pressed="false">Ustawienia</button><button data-tab="access" id="access-tab" aria-pressed="false" hidden>Dostęp</button><button data-tab="audit" aria-pressed="false">Historia zmian</button></nav>
+      <section id="admin-content" aria-live="polite"></section>
+    </div>
+  </main>
+  <dialog id="admin-editor" class="booking-dialog" aria-labelledby="editor-title"><div class="dialog-inner"><button id="editor-close" class="close-button" aria-label="Zamknij">×</button><h2 id="editor-title"></h2><form id="editor-form"></form><p id="editor-error" class="inline-error" role="alert" hidden></p></div></dialog>
+  <div id="admin-toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 import time
 from urllib.parse import parse_qsl
 
@@ -9,6 +10,25 @@ from urllib.parse import parse_qsl
 class ApiError(Exception):
     def __init__(self, status, code, message, details=None):
         self.status, self.code, self.message, self.details = status, code, message, details
+
+
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 600000)
+    return f'pbkdf2_sha256$600000${salt.hex()}${digest.hex()}'
+
+
+def verify_password(password, encoded):
+    # Unknown logins do the same expensive work as known ones.
+    encoded = encoded or ('pbkdf2_sha256$600000$' + '00' * 16 + '$' + '00' * 32)
+    try:
+        algorithm, iterations, salt, expected = encoded.split('$')
+        if algorithm != 'pbkdf2_sha256' or iterations != '600000':
+            return False
+        digest = hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), int(iterations))
+        return hmac.compare_digest(digest.hex(), expected)
+    except (ValueError, TypeError):
+        return False
 
 
 def verify_init_data(init_data, token, max_age=3600, now=None):
@@ -42,22 +62,36 @@ def verify_init_data(init_data, token, max_age=3600, now=None):
         raise ApiError(401, 'expired_init_data', 'Sesja Telegram wygasła. Otwórz aplikację ponownie.')
 
 
-def make_session(user_id, secret, now=None):
+def credential_version(password_hash):
+    return hashlib.sha256(password_hash.encode()).hexdigest()
+
+
+def make_session(user_id, secret, now=None, *, version=''):
     body = f'{user_id}:{int(now if now is not None else time.time())}'
+    if version:
+        body += ':' + version
     encoded = base64.urlsafe_b64encode(body.encode()).decode().rstrip('=')
     digest = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
     return f'{encoded}.{digest}'
 
 
-def verify_session(token, secret, now=None):
+def verify_session(token, secret, now=None, max_age=43200, *, version=None):
     try:
         encoded, supplied = token.split('.')
         expected = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, supplied):
             raise ValueError()
-        user_id, issued = base64.urlsafe_b64decode(encoded + '=' * (-len(encoded) % 4)).decode().split(':')
+        parts = base64.urlsafe_b64decode(encoded + '=' * (-len(encoded) % 4)).decode().split(':')
+        if len(parts) not in (2, 3):
+            raise ValueError()
+        user_id, issued = parts[:2]
+        actual_version = parts[2] if len(parts) == 3 else ''
+        if version is not None and not hmac.compare_digest(actual_version, version):
+            raise ValueError()
         age = int(now if now is not None else time.time()) - int(issued)
-        if age < -30 or age > 43200:
+        if age < -30 or age > max_age:
+            raise ValueError()
+        if int(user_id) <= 0:
             raise ValueError()
         return int(user_id)
     except (ValueError, TypeError, UnicodeError):

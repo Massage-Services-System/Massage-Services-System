@@ -1,40 +1,43 @@
 # Architektura
 
-Frontend jest zwykłym HTML/CSS/JavaScript, bez frameworka i etapu budowania. FastAPI obsługuje frontend i `/api/v1` pod jednym pochodzeniem. Python/SQLAlchemy współdzieli reguły domeny między serwerem i lokalnym adapterem do przeglądu.
+Frontend HTML/CSS/JavaScript i panel `/admin` sa obslugiwane przez FastAPI z jednego pochodzenia. Warstwa `Application` wspoldzieli logike z lokalnym adapterem Flask; produkcja uzywa `app.main:app`.
 
-```mermaid
-flowchart TD
-  T[Telegram WebApp] --> F[Frontend HTML CSS JS]
-  F --> A[FastAPI /api/v1]
-  A --> S[Salon i walidacja sesji]
-  S --> D[(SQLite)]
-  B[Proces bota] --> D
-  B --> TG[Telegram Bot API]
-```
+## Dane
 
-## Model danych
+- `zones`: stabilny identyfikator, nazwa, czas w minutach, aktywnosc i kolejnosc. Wbudowane SVG odwzorowuje 24 strefy; dodatkowe strefy sa dostepne na liscie.
+- `services` i `service_zones`: presety ze stala cena pakietu i domyslnymi strefami. Czas wynika z sumy czasow stref. Osobny serwis indywidualny wycenia wybrane strefy wedlug stawki minutowej.
+- `therapists` i `work_schedules`: osobny grafik i kalendarz kazdego masazysty, godziny w strefie Europe/Warsaw.
+- `bookings`: potwierdzone/anulowane wizyty i snapshot nazwy, czasu, ceny oraz wybranych stref. Pozniejsze edycje katalogu nie zmieniaja snapshotu.
+- `occupied_slots`: klucz `(therapist_id, date, minute)`, jeden rekord na kazde 5 minut potwierdzonej wizyty; klucz obcy do wizyty.
+- `booking_holds`: jedna tymczasowa blokada na uzytkownika, caly przedzial czasu, snapshot wyceny i moment wygasniecia.
+- `salon_settings`: wersje migracji i katalogu, stawka minutowa, odstep godzin startowych, wyprzedzenie, horyzont i czas blokady.
+- `notification_outbox` i `bot_state`: trwale powiadomienia i offset long pollingu bota.
+- `admin_login_attempts`: ograniczenia czestotliwosci wiadomosci; rekordy starsze niz godzine sa usuwane.
+- `admin_access`, `admin_audit`: wnioski i uprawnienia oraz rejestr operacji bez tresci wiadomosci.
+- `therapist_days_off`: wolne daty kazdego masazysty. Grafiki zawieraja takze flage dnia roboczego.
 
-`users` przechowuje unikalny identyfikator Telegram. `services` wiąże się wiele-do-wielu ze `zones`. `therapists` ma tygodniowy grafik `work_schedules`. `bookings` wskazuje użytkownika, masaż i masażystę, a cenę oraz długość utrwala jako wartości z chwili rezerwacji.
+## Rezerwacja i blokady
 
-`occupied_slots` ma złożony klucz `(therapist_id, date, minute)` i klucz obcy do rezerwacji. Każde 30 minut wizyty otrzymuje własny wiersz. Zapobiega to nakładaniu się sesji 30/60/90 minut niezależnie od ich godzin rozpoczęcia.
+1. `/quote` oblicza czas i cene na serwerze. Klient nie moze przeslac wlasnej ceny ani czasu.
+2. `/availability` bierze pod uwage grafik, dlugosc calej sesji, potwierdzone wizyty i niewygasle blokady innych osob.
+3. Wybor godziny wywoluje uwierzytelnione `/holds`. SQLite `BEGIN IMMEDIATE` blokuje zapis przed sprawdzeniem kolizji i obejmuje caly zapis blokady. Dziala miedzy niezaleznymi procesami, nie tylko watkami jednego workera.
+4. Potwierdzenie podaje identyfikator blokady. Serwer sprawdza wlasciciela, waznosc, strefy, masazyste i termin; zachowuje przytrzymana wycene. W tej samej transakcji zapisuje wizyte, wszystkie 5-minutowe sloty i powiadomienie oraz usuwa blokade.
+5. Starsi klienci bez blokady tez przechodza sprawdzenie kolizji w tej samej transakcji. Konflikt zwraca HTTP 409.
+6. Zamkniecie okna, zmiana masazysty lub daty zwalnia blokade. Utrata polaczenia pozostawia ja najwyzej do wygasniecia. Odczyty natychmiast ignoruja wygasle blokady; kolejne zapisy je usuwaja.
+7. Anulowanie potwierdzonej przyszlej wizyty sprawdza wlasciciela lub uprawnienia administratora i transakcyjnie zwalnia caly przedzial. Powtorne anulowanie jest idempotentne.
 
-`notification_outbox` utrwala wiadomość w tej samej transakcji co zapis lub anulowanie. `bot_state` przechowuje offset odebranych aktualizacji. Dostarczanie powiadomień ma semantykę co najmniej raz; awaria między wysłaniem a zatwierdzeniem flagi może spowodować powtórną wiadomość.
+Inny masazysta moze obslugiwac wizyte rownolegle. Przedzialy sa polotwarte: sesja 10:00-10:30 nie blokuje startu o 10:30. Minimalna jednostka czasu to 5 minut; godziny startowe sa domyslnie co 15 minut.
 
-## Transakcja rezerwacji
+## Administrator
 
-1. Uwierzytelnienie sesji i walidacja formularza Pydantic.
-2. Weryfikacja zakresu dat, grafiku masażysty i wszystkich 30-minutowych części wizyty.
-3. W jednej transakcji: zapis `bookings`, `occupied_slots` i `notification_outbox`.
-4. Próba naruszenia klucza slotów wycofuje całą transakcję i zwraca 409.
-5. Frontend zachowuje masaż, masażystę i datę, odświeża godziny i prosi o wybór nowej.
+Wlasciciel loguje sie loginem i haslem na /admin. REGISTER_OWNER.cmd tworzy konto przez konsole serwera (lub dodaje haslo istniejacemu wlascicielowi Telegram); --reset zmienia dane logowania. owner_credentials przechowuje znormalizowany login i solony PBKDF2-SHA256 (600000 iteracji), salon_owners przechowuje role. POST /api/v1/admin/login jest ograniczony wedlug adresu zrodla i loginu, a bledne proby sa zapisywane trwale bez hasel. Publiczne API nie tworzy ani nie resetuje wlasciciela. Wymagana jest interaktywna konsola i ukryty odczyt hasla (12-128 znakow); brak bezpiecznego terminala przerywa operacje. Telegram nie ma sciezki wydania roli wlasciciela, a dawne kody sa nieaktywne. Sesja wlasciciela zawiera podpisana wersje wyliczona z aktualnego hasha hasla. Reset hasla zmienia te wersje i uniewaznia wszystkie poprzednie tokeny wlasciciela; tokeny Telegram nie zastepuja logowania haslem. Inni administratorzy korzystaja ze zweryfikowanej tozsamosci Telegram i wymagaja zatwierdzenia w admin_access; demo nie ma uprawnien. Cofniecie uprawnien jest sprawdzane przy kazdym zadaniu. Dostep panelu wygasa po godzinie, sesja klienta po 12 godzinach. Token jest w sessionStorage i naglowku Authorization; API nie uwierzytelnia za pomoca cookies.
 
-Anulowanie weryfikuje właściciela oraz początek wizyty. Zmiana statusu i usunięcie zajętych slotów następują w jednej transakcji. Powtórne anulowanie tej samej wizyty jest idempotentne.
+Panel obsluguje strefy, presety, ceny, profile i zdjecia terapeutow, osobne grafiki, dni wolne, wizyty, wiadomosci, dostep i metadane operacji. Administrator widzi klienta rezerwacji; publiczny katalog nie ujawnia danych klientow ani identyfikatorow Telegram. Dzienniki nie zawieraja tresci notatek, wiadomosci ani tokenow. Ograniczenia wiadomosci sa trwale w bazie.
 
-## Tożsamość i granice
+Zdjecia sa dekodowane z ograniczeniem rozmiaru, ponownie kodowane do WebP i zapisywane pod nazwa wynikajaca z hasha; metadane sa usuwane. Serwowany jest tylko data/public/photos. Dla statycznych zasobow z hashem dziala roczny cache, dla API i konfiguracji runtime no-store. Zasoby tekstowe sa kompresowane gzip.
 
-Frontend nie wybiera identyfikatora użytkownika. Backend sprawdza podpis Telegram initData i `auth_date`, następnie wydaje własny podpisany token na 12h. Każda operacja na wizytach wyprowadza użytkownika z tokenu. Ścieżki do `.env`, bazy i źródeł Pythona nie są serwowane.
+## Migracja i uruchomienie
 
-Lokalny adapter Flask korzysta z tego samego `Application` i `Salon`. Umożliwia test kontraktu w środowisku bez FastAPI, ale nie dowodzi poprawności uruchomienia ASGI/OpenAPI. Publiczne wdrożenie musi użyć `app.main:app`, wyłączyć demo i mieć HTTPS.
+`app/migrations.py` dodaje brakujace kolumny, zapisuje snapshoty starych wizyt i odbudowuje indeks zajetosci z krokiem 5 minut. Istniejaca baza otrzymuje dodatkowa kopie SQLite przed zmiana schematu. Migracja jest idempotentna; seed nie nadpisuje pozniejszych zmian administratora. Aktualizacje wykonuje sie przy zatrzymanym API i bocie, zachowujac wlasna kopie bazy.
 
-Inicjalizacja `create_all` jest wystarczająca dla pierwszej wersji schematu. Zmiany istniejącego schematu wymagają migracji — nie następują automatycznie przez samo `create_all`. Przed rzeczywistą eksploatacją potrzebne są kopie bezpieczeństwa bazy, jej migracje i konfiguracja operatora.
-
+Mechanizm migracji i serializacji zapisu jest przeznaczony dla SQLite. Przejscie na inny silnik wymaga osobnego mechanizmu migracji i blokowania. Powiadomienia bota maja semantyke co najmniej raz; awaria miedzy wyslaniem a oznaczeniem rekordu moze spowodowac powtorzenie.

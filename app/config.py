@@ -32,12 +32,14 @@ class Settings:
 
     def validate(self):
         (ROOT / 'data').mkdir(exist_ok=True)
+        if not self.database_url.startswith('sqlite:///'):
+            raise RuntimeError('This deployment requires a persistent SQLite database (sqlite:///...).')
         if self.app_env == 'production':
             if self.allow_demo:
                 raise RuntimeError('ALLOW_DEMO must be false in production.')
-            if len(self.session_secret) < 32 or not self.bot_token or not self.public_url.startswith('https://'):
+            if len(self.session_secret) < 32 or self.session_secret.startswith('replace-with-') or not self.bot_token or not self.public_url.startswith('https://'):
                 raise RuntimeError('Production requires a bot token, HTTPS PUBLIC_APP_URL and SESSION_SECRET (32+ chars).')
-        if not self.session_secret:
+        if not self.session_secret or self.session_secret.startswith('replace-with-'):
             self.session_secret = secrets.token_urlsafe(48)
 
 
