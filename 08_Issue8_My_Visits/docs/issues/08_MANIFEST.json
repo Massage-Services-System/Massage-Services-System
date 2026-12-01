@@ -1,0 +1,40 @@
+{
+  "issue": 8,
+  "owner": "Oleksandr Zinchuk",
+  "apply_after_issue": 7,
+  "semantic_dependencies": [
+    3,
+    6,
+    7
+  ],
+  "files": [
+    {
+      "path": "app/services.py",
+      "action": "replace",
+      "previous_sha256": "3479b79d49f5b260330a690b4c84740c351c24ee528ed049c1ec8212991ddf70",
+      "sha256": "8110053d7bc5747d64902ee706924490fb3109644a16a60255d150f77d911502",
+      "bytes": 8781
+    },
+    {
+      "path": "frontend/assets/app.js",
+      "action": "replace",
+      "previous_sha256": "66229a67b898987341b771b1b999b9bebf4e9ef2d9fcd3b2435018d6c44a1558",
+      "sha256": "605b64b177259d3471ddec6d5eb3e822e498e890cb5d43ca7551f639df54bc7f",
+      "bytes": 22877
+    },
+    {
+      "path": "docs/issues/08_COMMIT.txt",
+      "action": "add",
+      "previous_sha256": null,
+      "sha256": "ce2b5792f8da0b8cf53eb69a2adba0dc2567cd1b53f1d4d0569310b2e2921d0c",
+      "bytes": 382
+    },
+    {
+      "path": "docs/issues/08_INSTRUKCJA.md",
+      "action": "add",
+      "previous_sha256": null,
+      "sha256": "3749d78f83396697f7f16673d4bc55002467f2e0819c98cec3908afdab8a0859",
+      "bytes": 2526
+    }
+  ]
+}
